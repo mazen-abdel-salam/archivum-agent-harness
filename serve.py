@@ -160,6 +160,10 @@ The task also offers its own tools, listed below by server. Call mcp_find to see
 to run it.
 {catalog}"""
 
+# streamed fields an endpoint sends but rejects when they come back in the
+# assistant turn
+UNECHOED = frozenset({"channel"})
+
 SUMMARY_PROMPT = """The conversation is getting long, so the earlier turns will be removed. Write notes that let you \
 continue without them: what the task requires, what you found in the files, every file you created or changed (with \
 its path and state), the numbers and decisions so far, and what remains to do. Be specific."""
@@ -724,7 +728,10 @@ class Reply:
     Returns:
       The formatted assistant message dictionary.
     """
-    message = {**self.extra, "role": "assistant", "content": self.text or None}
+    # provider-only annotations an endpoint sends but refuses to receive back
+    # (Groq's gpt-oss sends a `channel` on assistant turns)
+    extra = {k: v for k, v in self.extra.items() if k not in UNECHOED}
+    message = {**extra, "role": "assistant", "content": self.text or None}
     if self.calls:
       message["tool_calls"] = [
           {
