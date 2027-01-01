@@ -18,6 +18,10 @@ on:
         description: "Attempts per task on evaluator faults"
         required: false
         default: "2"
+      model_base_url:
+        description: "Base URL for an openai-compatible model (blank to leave unset)"
+        required: false
+        default: ""
 
 jobs:
   run:
@@ -52,11 +56,15 @@ jobs:
       - name: Point the entry at this run's model
         run: |
           cd entry
-          python3 - "${{ inputs.model_api }}" <<'PY'
+          python3 - "${{ inputs.model_api }}" "${{ inputs.model_base_url }}" <<'PY'
           import re, sys
+          api, base = sys.argv[1], sys.argv[2]
           p = "submission.yaml"
           s = open(p).read()
-          s = re.sub(r"(?m)^model_api:.*$", f"model_api: {sys.argv[1]}", s)
+          s = re.sub(r"(?m)^model_api:.*$", f"model_api: {api}", s)
+          s = re.sub(r"(?m)^model_base_url:.*\n", "", s)
+          if base:
+              s = s.replace(f"model_api: {api}", f"model_api: {api}\nmodel_base_url: {base}")
           open(p, "w").write(s)
           print(s)
           PY
@@ -69,6 +77,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           cd ple
           uv run python eval/run.py ../entry \
