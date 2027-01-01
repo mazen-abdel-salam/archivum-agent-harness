@@ -160,9 +160,14 @@ The task also offers its own tools, listed below by server. Call mcp_find to see
 to run it.
 {catalog}"""
 
+# a 400 naming a field the endpoint refuses to receive back
+REFUSED_FIELD = re.compile(
+    r"property '([A-Za-z_][A-Za-z0-9_]*)' is unsupported"
+)
+
 # streamed fields an endpoint sends but rejects when they come back in the
 # assistant turn
-UNECHOED = frozenset({"channel"})
+UNECHOED = frozenset({"channel", "reasoning_content"})
 
 SUMMARY_PROMPT = """The conversation is getting long, so the earlier turns will be removed. Write notes that let you \
 continue without them: what the task requires, what you found in the files, every file you created or changed (with \
@@ -746,8 +751,6 @@ class Reply:
           }
           for c in self.calls.values()
       ]
-    if self.reasoning:
-      message["reasoning_content"] = self.reasoning
     return drop_thinking(message, unless=signed)
 
 
@@ -1216,8 +1219,36 @@ class Agent:
         self.use_responses(error)
         or self.use_max_tokens(error)
         or self.drop_effort(error)
+        or self.drop_refused(error)
         or self.shrink_output(error)
     )
+
+  def drop_refused(self, error: str) -> bool:
+    """Removes a conversation field an endpoint says it cannot accept back.
+
+    Some OpenAI-compatible endpoints (Groq's gpt-oss) reject a field their own
+    streamed reply carried, naming it in a 400. Dropping it lets the call go
+    through without losing the turn.
+
+    Args:
+      error: Error message string from a 400 `APIStatusError`.
+
+    Returns:
+      `True` if the named field was removed from the conversation.
+    """
+    found = REFUSED_FIELD.search(error)
+    if not found:
+      return False
+    name, removed = found.group(1), False
+    for message in self.messages:
+      if name in message:
+        message.pop(name, None)
+        removed = True
+      for call in message.get("tool_calls") or []:
+        if isinstance(call, dict) and name in call:
+          call.pop(name, None)
+          removed = True
+    return removed
 
   def use_responses(self, error: str) -> bool:
     """Switches to the Responses API if a Chat Completions 400 points there.
