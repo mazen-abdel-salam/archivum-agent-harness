@@ -1863,6 +1863,55 @@ MAX_FIX_ROUNDS = 2
 # a verdict with nothing but these in it names no gaps
 PASS = ("", "PASS")
 
+# absolute paths in a task's instruction that look like a file it wants delivered
+DELIVERABLE = re.compile(
+    r"(?<![\w/.~-])(/[\w./~+-]+\.(?:zip|md|txt|docx|xlsx|pptx|pdf|csv|json|ya?ml|py|ifc|dxf|dwg|rvt|sql|xml|html))",
+    re.I,
+)
+
+
+def deliverables(task: str) -> list[str]:
+  """Lists the file paths a task's instruction names, in order, without repeats.
+
+  Args:
+    task: The task instruction sent by the evaluator.
+
+  Returns:
+    Absolute container paths that look like deliverables.
+  """
+  seen: list[str] = []
+  for path in DELIVERABLE.findall(task):
+    path = path.rstrip(".,;:)")
+    if path not in seen:
+      seen.append(path)
+  return seen
+
+
+async def missing(session: taskbridge.Session, paths: list[str]) -> list[str]:
+  """Checks which of `paths` do not exist in the task container.
+
+  Args:
+    session: Active task session.
+    paths: Absolute container paths to check.
+
+  Returns:
+    The paths that are absent or empty.
+  """
+  absent = []
+  for path in paths:
+    try:
+      result = await session.exec(
+          f"if [ -s {json.dumps(path)} ]; then echo present;"
+          f" elif [ -e {json.dumps(path)} ]; then echo empty;"
+          " else echo absent; fi"
+      )
+    except taskbridge.TaskError:
+      continue
+    said = (result.get("output") or "").strip()
+    if said in ("absent", "empty"):
+      absent.append(path if said == "absent" else f"{path} (empty)")
+  return absent
+
 
 async def solve(session: taskbridge.Session) -> str:
   """Runs the planner, the worker, and the verifier loop on `session`.
@@ -1933,14 +1982,33 @@ async def solve(session: taskbridge.Session) -> str:
     )
   summary = await worker.run(prompt=prompt, keep_final=True)
 
+  # the paths the task names are what its grader reads: if one is missing, the
+  # work does not count however good the reasoning was
+  wanted = deliverables(task)
+  if wanted:
+    await session.log(f"deliverables named by the task: {wanted}")
+    absent = await missing(session, wanted)
+    if absent:
+      await session.log(f"missing after the first pass: {absent}")
+      summary = await worker.resume(
+          "These deliverable paths that the task names do not exist yet (or are"
+          f" empty):\n" + "\n".join(f"- {p}" for p in absent) +
+          "\n\nProduce each one at exactly that path, in the format the task"
+          " asks for, then reply with your updated summary."
+      ) or summary
+      still = await missing(session, wanted)
+      if still:
+        await session.log(f"still missing after the repair round: {still}")
+
   for _ in range(MAX_FIX_ROUNDS):
     if not time_for(until(VERIFY_SHARE / 2)):
       break
     verifier = Agent(session)
     verifier.reserve = until(VERIFY_SHARE / 2)
+    named = ("\n".join(f"- {p}" for p in wanted)) if wanted else "(none named)"
     review = (
-        f"## Task\n{task}\n\n## Plan\n{plan}\n\n## The engineer's"
-        f" summary\n{summary}"
+        f"## Task\n{task}\n\n## Plan\n{plan}\n\n## Deliverable paths the"
+        f" task names\n{named}\n\n## The engineer's summary\n{summary}"
     )
     try:
       verdict = await verifier.run(
