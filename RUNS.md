@@ -85,3 +85,35 @@ Three measured configurations of the same task and model:
 Neither gate paid for itself. The harness is back on the baseline configuration (`c80009b`), with one change
 that costs no model call: when the verifier does not clear the work, the final message carries the remaining
 gaps under "Constraint check: not cleared" instead of claiming success.
+
+## Run 13 — breadth on the baseline config (run 53157232175)
+
+Two tasks, `gemini-3.1-flash-lite`, harness `c80009b`.
+
+| task | score | status | wall | input | cached | output |
+|---|---|---|---|---|---|---|
+| `wind-diaphragm-shear` | **0.0222** | ok | 862 s | 2,271,361 | 1,808,838 | 18,400 |
+| `footing-settlement-verification` | **0** | `NonZeroAgentExitCodeError` | 479 s | 9,044 | 0 | 69 |
+
+`wind-diaphragm-shear` paper score: `O_raw` 0.0000, `mean_h` 0.0455, 7 items, `feasible_all=False`. The same
+shape as every other scored run: the objective is not what fails, the hard constraints are.
+
+`footing-settlement-verification` died at the start of its first model call. The cause is the quota, not the
+harness: the second task started when the daily request budget was already gone.
+
+## The free-tier ceiling, measured
+
+The API's own error, verbatim from the run:
+
+`Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 500,
+model: gemini-3.1-flash-lite … Generate content requests per day limit exceeded on Free Tier … Please retry in
+15h55m7s.`
+
+500 requests per day, per project, per model — not the 20 that `gemini-3.8-flash` showed. One PLE task costs
+between roughly 77 and 300 requests (the executable-gate run logged `done after 77 request(s)`; the longer
+tasks logged more). That puts the free tier at **two to five tasks per day per model**.
+
+Consequence for the writeup, stated plainly: three tasks have real scores, all on one model
+(`gemini-3.1-flash-lite`) — 0.081, 0.0222, and the rest zero with recorded causes. A cross-model table is not
+reachable on free tiers: `gemini-3.8-flash` is 20 requests/day, `gemma-4-26b` runs into the same daily quota
+and 503s, and Groq's free tier caps `gpt-oss-120b` at 8000 tokens/minute against 25,542-token requests.
