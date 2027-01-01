@@ -13,7 +13,7 @@ on:
       model_api:
         description: "model_api for this run; a local-only name is allowed here"
         required: true
-        default: "gemini/gemini-4-neon"
+        default: "gemini/gemini-3.8-flash"
       attempts:
         description: "Attempts per task on evaluator faults"
         required: false
@@ -62,6 +62,8 @@ jobs:
           PY
 
       - name: Run the dev tasks
+        id: devrun
+        continue-on-error: true
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -88,13 +90,27 @@ jobs:
             entry/artifacts/
           if-no-files-found: warn
 
+      - name: Record the run in the repository
+        if: always()
+        run: |
+          cd entry
+          mkdir -p runs
+          stamp=$(date -u +%Y%m%dT%H%M%SZ)
+          cp /tmp/dev-run.log "runs/${stamp}.log" 2>/dev/null || true
+          for f in ../ple/runs/*/results.json; do
+            [ -f "$f" ] || continue
+            d=$(basename "$(dirname "$f")")
+            cp "$f" "runs/${stamp}-${d}-results.json"
+          done
+          ls -la runs || true
+
       - name: Commit the artifacts back
-        if: success()
+        if: always()
         run: |
           cd entry
           git config user.name "ple-dev-run"
           git config user.email "ple-dev-run@users.noreply.github.com"
           git checkout -- submission.yaml
-          git add -A artifacts
-          git diff --cached --quiet || git commit -m "dev artifacts: ${{ inputs.tasks }} on ${{ inputs.model_api }}"
+          git add -A artifacts runs
+          git diff --cached --quiet || git commit -m "dev run: ${{ inputs.tasks }} on ${{ inputs.model_api }}"
           git push
