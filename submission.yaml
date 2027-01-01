@@ -5,5 +5,5 @@ install: >-
   && uv pip install --python /opt/harness/venv/bin/python -r {src}/requirements.txt
 serve: /opt/harness/venv/bin/python {src}/serve.py
 env:
-  COMPACT_AT_TOKENS: "150000"
+  COMPACT_AT_TOKENS: "90000"
   MAX_OUTPUT_TOKENS: "32000"
