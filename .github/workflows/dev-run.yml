@@ -1,0 +1,100 @@
+# Runs a subset of the public dev set on a GitHub-hosted runner and commits the
+# exported artifacts/ back to this repository. The runner has Docker, which the
+# kit and eval/run.py need; a Kaggle notebook does not.
+name: dev-run
+
+on:
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: "Comma-separated dev task ids (see eval/dev_set.yaml)"
+        required: true
+        default: "wind-diaphragm-shear"
+      model_api:
+        description: "model_api for this run; a local-only name is allowed here"
+        required: true
+        default: "gemini/gemini-4-neon"
+      attempts:
+        description: "Attempts per task on evaluator faults"
+        required: false
+        default: "2"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout the entry
+        uses: actions/checkout@v4
+        with:
+          path: entry
+          fetch-depth: 0
+
+      - name: Checkout the competition kit
+        uses: actions/checkout@v4
+        with:
+          repository: google-research/ple
+          path: ple
+
+      - name: Install uv, Harbor and websockets
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/uv" tool install harbor==0.20.0 --with websockets
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
+          docker system prune -af || true
+          df -h /
+
+      - name: Point the entry at this run's model
+        run: |
+          cd entry
+          python3 - "${{ inputs.model_api }}" <<'PY'
+          import re, sys
+          p = "submission.yaml"
+          s = open(p).read()
+          s = re.sub(r"(?m)^model_api:.*$", f"model_api: {sys.argv[1]}", s)
+          open(p, "w").write(s)
+          print(s)
+          PY
+
+      - name: Run the dev tasks
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          cd ple
+          uv run python eval/run.py ../entry \
+            --tasks "${{ inputs.tasks }}" \
+            --attempts "${{ inputs.attempts }}" \
+            --trials 1 2>&1 | tee /tmp/dev-run.log
+
+      - name: Show the score table
+        if: always()
+        run: tail -80 /tmp/dev-run.log
+
+      - name: Keep the run folder
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runs
+          path: |
+            ple/runs/
+            entry/artifacts/
+          if-no-files-found: warn
+
+      - name: Commit the artifacts back
+        if: success()
+        run: |
+          cd entry
+          git config user.name "ple-dev-run"
+          git config user.email "ple-dev-run@users.noreply.github.com"
+          git checkout -- submission.yaml
+          git add -A artifacts
+          git diff --cached --quiet || git commit -m "dev artifacts: ${{ inputs.tasks }} on ${{ inputs.model_api }}"
+          git push
