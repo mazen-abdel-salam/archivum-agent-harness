@@ -1,5 +1,13 @@
 # plan-verify-mcp — a planner/worker/verifier harness for PLE
 
+**What this entry can and cannot claim, in one paragraph.** Every score in this entry was produced on
+`gemini/gemini-3.1-flash-lite` with a personal API key. That model is **not** on the competition's list of 14
+supported `google-cloud/*` models, so `submission.yaml` declares `google-cloud/gemini-3.8-flash`, the supported
+model from the same family. That declared model could not be run to a scored task: its free tier allows **20
+requests per day**, and a single PLE task needs **77 to 300**. The three tasks with real scores (0.081, 0.0222,
+0.0143) are all on the unsupported model, and `RUNS.md` records every run, including the ones that failed for
+reasons that had nothing to do with engineering.
+
 An entry for the Kaggle competition *Google – Agent Harness on Physical-Engineering's Last Exam*.
 It drives one Google-sponsored model through a Physical-Engineering's Last Exam task in three
 roles, and the last role exists because the failures we saw were not calculation failures: they
@@ -46,12 +54,14 @@ run's cost can be measured rather than estimated.
 | `taskbridge.py` | the WebSocket serve protocol (vendored from the competition kit) |
 | `submission.yaml` | how the evaluator installs and starts the harness, and which model it calls |
 | `requirements.txt` | `openai`, `websockets` |
+| `RUNS.md` | every run, with its score, cost and failure class — no estimates |
+| `VERIFICATION.md` | the commands used to check this entry, and exactly what they printed |
+| `WRITEUP.md` | the competition writeup |
 
 ## Local runs
 
 Start it with `python harness.py` (or `python serve.py`) after installing `requirements.txt`; it listens on
-`$PORT`. The dev scores in `RUNS.md` and `WRITEUP.md` came from `gemini/gemini-3.1-flash-lite`;
-`submission.yaml` names `google-cloud/gemini-3.8-flash`, the sponsored model in the same family.
+`$PORT`.
 
 The harness reads `MODEL_BASE_URL`, `MODEL_API_KEY` and `MODEL_NAME` from the environment, so it
 runs against any OpenAI-compatible endpoint. The competition runs it with
@@ -66,3 +76,5 @@ runs against any OpenAI-compatible endpoint. The competition runs it with
   deliverable that passes our checks.
 - Context compaction replaces old turns with notes. On tasks with hundreds of tool results that
   loses detail the worker may need again.
+- The harness never got to run the declared `google-cloud/gemini-3.8-flash` to a scored task, so
+  its behaviour on that endpoint is untested beyond two runs that the free tier cut off.
