@@ -1961,13 +1961,22 @@ class Agent:
 PLANNER = """You plan an engineering task that another engineer will carry out in a Linux container with no internet \
 access. Inspect the task's files with your tools (bash starts in {workdir}), but do not create or change any file. \
 Then reply with the plan: each deliverable with its exact path and format, what it must contain, the data and method \
-to use, how it will be checked, and the specific numbers a reviewer should recompute."""
+to use, how it will be checked, and the specific numbers a reviewer should recompute. Start the plan with the \
+task's HARD CONSTRAINTS: every limit, code clause, safety or feasibility rule that makes a design unacceptable \
+if it is broken, with the value or clause it comes from."""
 
 VERIFIER = """You check an engineer's work on a task in a Linux container. You get the task, the plan, and the engineer's \
 summary of what was delivered. Open every deliverable with your tools (bash starts in {workdir}) and check it against \
 the task: the path, the format, every part the task asks for, and the key numbers, recomputed with code. Do not create \
-or change any file. If everything holds, reply with the single word PASS and nothing else. Otherwise reply with a \
-numbered list of the gaps, each specific enough to fix."""
+or change any file.
+
+A broken hard constraint costs more than a missed optimization: a grader caps such an item at 0.4 no matter how good \
+the design is. So check the hard constraints first, one by one: each limit, code clause, safety or feasibility rule the \
+task states, and any the plan lists. For each, say which deliverable value you compared and what it must not exceed. \
+A violation is the first gap you report.
+
+If everything holds, reply with the single word PASS and nothing else. Otherwise reply with a numbered list of the \
+gaps, worst first, each specific enough to fix."""
 
 # share of the task's time the planner may use
 PLAN_SHARE = 0.10
