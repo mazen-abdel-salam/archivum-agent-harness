@@ -932,6 +932,18 @@ class Agent:
       # what it streamed is the answer if the summary call fails too
       except CutOff:
         return await self.finish("Time is almost up.")
+      # an endpoint that validates the conversation rejects a turn whose tool
+      # call names a tool it never offered, so drop those before echoing it
+      known = {t["function"]["name"] for t in self.tools}
+      unknown = [
+          call["name"] for call in reply.calls.values() if call["name"] not in known
+      ]
+      if unknown:
+        await session.log(f"model called unknown tools: {unknown[:5]}")
+        for key in [
+            k for k, call in reply.calls.items() if call["name"] not in known
+        ]:
+          reply.calls.pop(key, None)
       arguments = [parse_arguments(call) for call in reply.calls.values()]
       if reply.text or reply.calls:
         # A turn with neither (its output went to hidden reasoning, or a content
@@ -981,6 +993,17 @@ class Agent:
         self.messages.append(
             {"role": "tool", "tool_call_id": call["id"], "content": result}
         )
+      if unknown:
+        self.messages.append({
+            "role": "user",
+            "content": (
+                "You called tools that do not exist here: "
+                + ", ".join(sorted(set(unknown))[:5])
+                + ". The only tools are: "
+                + ", ".join(sorted(known))
+                + ". Use one of those."
+            ),
+        })
       left = self.left()
       if left is not None:
         self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"
