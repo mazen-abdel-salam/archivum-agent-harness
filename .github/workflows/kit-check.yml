@@ -1,0 +1,71 @@
+name: kit check
+
+# Runs the competition kit's own qualification check against the entry.
+# The kit builds a container and runs smoke/MCP/cancel tasks, so it needs a
+# Docker host: GitHub's runner has one, the agent sandbox does not.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_api:
+        description: "model_api to check with (google-cloud/<id> for the real check)"
+        required: true
+        default: "google-cloud/gemini-3.8-flash"
+      model_base_url:
+        description: "openai-compatible base URL for a local run"
+        required: false
+        default: "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: entry
+
+      - uses: actions/checkout@v4
+        with:
+          repository: google-research/ple
+          path: ple
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune -af || true
+          df -h /
+
+      - name: Rewrite model_api
+        run: |
+          cd entry
+          python3 - <<'PY'
+          import os, re, pathlib
+          p = pathlib.Path("submission.yaml")
+          s = p.read_text()
+          s = re.sub(r"(?m)^model_api:.*$", f"model_api: {os.environ['MODEL_API']}", s)
+          url = os.environ.get("MODEL_URL") or ""
+          if url:
+              s = re.sub(r"(?m)^model_base_url:.*$\n?", "", s)
+              s = s.replace("model_api:", f"model_base_url: {url}\nmodel_api:", 1)
+          p.write_text(s)
+          print(s)
+          PY
+        env:
+          MODEL_API: ${{ inputs.model_api }}
+          MODEL_URL: ${{ inputs.model_base_url }}
+
+      - name: kit check
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          printf 'MODEL_API_KEY=%s\n' "$GEMINI_API_KEY" > /tmp/model.env
+          cd ple
+          uv run python -m kit check ../entry --env-file /tmp/model.env --no-smoke 2>&1 | tee /tmp/kit-check.log
+          echo "--- exit: ${PIPESTATUS[0]}"
+
+      - name: Show the log
+        if: always()
+        run: tail -120 /tmp/kit-check.log || true
