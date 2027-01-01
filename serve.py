@@ -144,6 +144,7 @@ How to work:
 improve it.
 - Produce office and binary formats (docx, xlsx, pdf, ...) with code, such as python3 and the libraries in the \
 container, so they are real files of that format.
+- Write `constraints.py` in the working directory and run it: one assertion per hard limit the task states (a maximum, a code clause, a safety or feasibility rule), each printing the limit, the value your deliverable has, and PASS or FAIL, exiting nonzero if any fails. A limit your design breaks costs more than an optimisation you miss.
 - Before you finish, open every deliverable again and check that it is complete and readable.
 - You have about {minutes} minutes in total; the time left is shown after the results of your tools.
 
@@ -2038,6 +2039,38 @@ async def missing(session: taskbridge.Session, paths: list[str]) -> list[str]:
   return absent
 
 
+GATE_NAME = "constraints.py"
+
+
+async def run_gate(session: taskbridge.Session) -> tuple[bool, str]:
+  """Runs the constraint check the engineer wrote, in the workdir.
+
+  A prose gate did not move the dev score, so the check has to be executable:
+  the engineer states each hard limit as an assertion, this runs it, and a
+  failing assertion goes back as the next instruction.
+
+  Args:
+    session: Active task session.
+
+  Returns:
+    (passed, output). `passed` is False when the check is missing, errors, or
+    exits nonzero.
+  """
+  path = posixpath.join(session.workdir, GATE_NAME)
+  try:
+    result = await session.exec(
+        f"cd {json.dumps(session.workdir)} && if [ -s {json.dumps(path)} ]; then"
+        f" timeout 300 python3 {json.dumps(GATE_NAME)} > /tmp/gate.out 2>&1;"
+        " echo EXIT=$?; tail -60 /tmp/gate.out; else echo MISSING; fi"
+    )
+  except taskbridge.TaskError as exc:
+    return False, f"the constraint check could not be run: {exc}"
+  said = (result.get("output") or "").strip()
+  if said == "MISSING" or not said:
+    return False, ""
+  return "EXIT=0" in said, said
+
+
 async def solve(session: taskbridge.Session) -> str:
   """Runs the planner, the worker, and the verifier loop on `session`.
 
@@ -2125,6 +2158,30 @@ async def solve(session: taskbridge.Session) -> str:
       if still:
         await session.log(f"still missing after the repair round: {still}")
 
+  passed, gate_out = await run_gate(session)
+  if not passed:
+    await session.log(
+        "constraint gate: " + ("missing" if not gate_out else "failed")
+    )
+    if gate_out:
+      await session.log(gate_out[:1200])
+    if time_for(WRAP_UP_SEC):
+      worker.reserve = WRAP_UP_SEC
+      ask = (
+          "Write `constraints.py` in the working directory: one assertion per"
+          " hard limit the task states, each printing the limit, the value your"
+          " deliverable has, and PASS or FAIL, and exiting nonzero if any fails."
+          " Then run it and reply with your updated summary."
+          if not gate_out else
+          "Your own constraint check reports these violations:\n"
+          f"{gate_out[:3000]}\n\nFix the deliverable until every assertion"
+          " passes, run the check again, then reply with your updated summary."
+      )
+      summary = await worker.resume(ask) or summary
+      passed, gate_out = await run_gate(session)
+      await session.log(f"constraint gate after repair: passed={passed}")
+
+  verdict = ""
   for _ in range(MAX_FIX_ROUNDS):
     if not time_for(until(VERIFY_SHARE / 2)):
       break
@@ -2158,6 +2215,16 @@ async def solve(session: taskbridge.Session) -> str:
         " summary."
     )
     summary = fixed or summary
+  # the gate did not pass and the budget is gone: submit the best effort, and
+  # say in the final message which hard constraints the reviewer still doubts
+  if verdict.strip("*_. \r\n\t").upper() not in PASS:
+    summary = (
+        (summary or session.final_message or written_summary())
+        + "\n\n## Constraint check: not cleared\n"
+        + "The reviewer still reports these gaps, so treat this deliverable as"
+        + " best effort:\n"
+        + verdict.strip()[:2000]
+    )
   return summary or session.final_message or written_summary()
 
 
