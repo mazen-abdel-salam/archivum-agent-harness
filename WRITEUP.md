@@ -4,6 +4,7 @@
 **Commit:** `COMMIT_SHA_PLACEHOLDER` (40 characters, `git rev-parse HEAD`)
 **Target model in `submission.yaml`:** `google-cloud/gemini-3.8-flash`
 **Judge:** no LLM judge was used for any number here. Every score below comes from the competition's own `checks` verification scripts, run by `uv run python eval/run.py`. No local judge model was substituted.
+**Dev model:** every score here was produced with `gemini/gemini-3.1-flash-lite` over a personal API key. That is not one of the 14 sponsored `google-cloud/*` models, so `submission.yaml` names `google-cloud/gemini-3.8-flash`, the sponsored model in the same family: we ran it twice and both runs died on its 20-request/day free tier, which is recorded in `RUNS.md` rather than papered over. The committed `artifacts/` is the dev-set output of the run that scored 0.081, imported with `python -m kit artifacts --from`.
 
 ## Headline finding
 

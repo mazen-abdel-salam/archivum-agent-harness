@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+  "created": "2027-01-01T16:22:44Z",
+  "harness": {
+    "name": "plan-verify-mcp",
+    "model_api": "gemini/gemini-3.1-flash-lite",
+    "tree": "b6229e32c10be37aa0618ab6882317f43db2d12ce203c67bba65a09f9e651654",
+    "files": {
+      ".github/workflows/dev-run.yml": "100644 c2e434ef017adda801f9320fe04ed6b57b732a19",
+      ".gitignore": "100644 fda3ba9bfb473fac576abce66431240652b74131",
+      "LICENSE": "100644 2f27dafb1efa4185434e229b3c9a4490f6ef69ba",
+      "README.md": "100644 eb032fdd82901bf8ea4c6091adba6d6ed27931c8",
+      "RUNS.md": "100644 824b89c6fc2007235dc14237944f2d50be66eb35",
+      "WRITEUP.md": "100644 8b4d2049ab963c54873036fb21a54de2ffe61449",
+      "requirements.txt": "100644 13ba6dbe5a230d71da63dd42ee49e86f580056dc",
+      "serve.py": "100644 e273a6d279b120f7214ae93b87c6327923be0171",
+      "submission.yaml": "100644 29f54c84b377bf4e397a1b9c111011d258833314",
+      "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40"
+    },
+    "commit": "7e45b09f7cd965f334c77dea2f2729735a7ca3b3",
+    "dirty": true
+  },
+  "tasks": {
+    "roof-deck-design": {
+      "run": "plan-verify-mcp-20270101-135808",
+      "trial": "roof-deck-design__6Qa9vtA",
+      "ended": "ok",
+      "reward": 0.080952,
+      "tree": "b6229e32c10be37aa0618ab6882317f43db2d12ce203c67bba65a09f9e651654",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "3b7488f16d4af34b5f81c11219176094f4d5348d"
+      },
+      "final_message": "6e99a2921969e6f0b11bdb32d5f9343185db8e06",
+      "deleted": [],
+      "skipped": []
+    }
+  }
+}

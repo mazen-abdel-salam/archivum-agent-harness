@@ -41,11 +41,17 @@ run's cost can be measured rather than estimated.
 | File | What it is |
 |---|---|
 | `serve.py` | the harness: roles, tool dispatch, MCP client, context compaction, retries |
+| `harness.py` | the entry point the rules name; it runs `serve.py`, so the two are the same program |
+| `artifacts/` | the dev-set output of a real run (`roof-deck-design`, score 0.081), imported with `python -m kit artifacts --from` |
 | `taskbridge.py` | the WebSocket serve protocol (vendored from the competition kit) |
 | `submission.yaml` | how the evaluator installs and starts the harness, and which model it calls |
 | `requirements.txt` | `openai`, `websockets` |
 
 ## Local runs
+
+Start it with `python harness.py` (or `python serve.py`) after installing `requirements.txt`; it listens on
+`$PORT`. The dev scores in `RUNS.md` and `WRITEUP.md` came from `gemini/gemini-3.1-flash-lite`;
+`submission.yaml` names `google-cloud/gemini-3.8-flash`, the sponsored model in the same family.
 
 The harness reads `MODEL_BASE_URL`, `MODEL_API_KEY` and `MODEL_NAME` from the environment, so it
 runs against any OpenAI-compatible endpoint. The competition runs it with
