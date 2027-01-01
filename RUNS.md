@@ -21,3 +21,39 @@ One row per real run, from the run's own `results.json` and `serve.log`. No esti
 - Tool-call arguments that are not valid JSON: echoed back as `{}` so the turn is valid; the model gets the parse error as the tool result.
 - A final message made of repeated `<thought>` blocks: thought blocks are stripped, and a reply that repeats the same passage six times gets one instruction to stop repeating and act.
 - `MAX_OUTPUT_TOKENS` 32k to 16k, because a small-window model rejects the request outright above its cap.
+
+## Run 10 — `wind-diaphragm-shear` on `gemma-4-26b-a4b-it` (run 53148082198)
+
+Score **0**, status `harness: NonZeroAgentExitCodeError`, 1506 s, 132,086 input / 34,641 cached / 1,453 output.
+Nothing was delivered: `empty wind-diaphragm-shear (0 file(s))` — "nothing to grade".
+
+Cause, from `serve.log` and `plan-verify-mcp.txt`: Google returned **429 (daily quota exceeded)** and **503
+(model overloaded)** repeatedly. The harness backed off correctly (5s, 15s, 30s, 60s, 120s) and then gave up:
+`the harness gave up: InternalServerError: 503`. The harness behaved; the free tier did not.
+
+Also noted: `submittal_spec.txt` in that container was **0 bytes** (written at run start). Unresolved — it may
+be a second, independent cause for this task, or a fixture artefact of the failed container.
+
+## Run 11 — the prose constraint gate, measured (`roof-deck-design`, run 53149859686)
+
+Same task, same model (`gemini-3.1-flash-lite`), harness `a308302`: planner lists the hard constraints first,
+verifier checks them one by one before any other gap.
+
+| | baseline (run 53148089898) | prose gate (run 53149859686) |
+|---|---|---|
+| score | **0.081** | **0.0667** |
+| input tokens | 2,370,728 | 3,607,751 (+52%) |
+| output tokens | 20,445 | 20,126 |
+| wall time | 588 s | 924 s (+57%) |
+
+The gate did not just fail to help; it made the score worse, and the grader says why:
+`O_raw` 0.7931 → **1.0000** (the design optimised better), `mean_h` 0.127 → **0.079** (more hard constraints
+broken), `prec` 1.0 → **0.875** (one extra item that was not asked for).
+
+Reading: told to check constraints, the model chased the objective harder and violated more constraints. Prose
+is not a gate. The grader for this task defines **21 hard constraint families (H01–H21) and 7 soft (S01–S07)**,
+nine of them evaluated per scenario across ten scenarios; that is not something a prompt sentence can hold.
+
+Next change, from that evidence: an **executable** gate — the worker must write `constraints.py` with one
+assertion per hard limit, the harness runs it, and a failing assertion blocks the submission and goes back as
+the next instruction. Its cost is a tool call, not +52% of the tokens.
