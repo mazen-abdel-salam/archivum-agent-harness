@@ -356,6 +356,24 @@ def visible(text: str) -> str:
   return text.replace("<thought>", "").replace("</thought>", "").strip()
 
 
+def valid_json(arguments: Any) -> str:
+  """Returns `arguments` as JSON text, or `{}` when it does not parse.
+
+  Args:
+    arguments: The argument string a model streamed for a tool call.
+
+  Returns:
+    A JSON object string an endpoint will accept back.
+  """
+  try:
+    parsed = json.loads(arguments or "{}")
+  except (TypeError, ValueError):
+    return "{}"
+  if not isinstance(parsed, dict):
+    return "{}"
+  return json.dumps(parsed, allow_nan=False)
+
+
 def repeating(text: str, window: int = 400, limit: int = 6) -> bool:
   """Checks whether `text` is one passage repeated over and over.
 
@@ -768,7 +786,9 @@ class Reply:
               "function": {
                   **c["function_extra"],
                   "name": c["name"],
-                  "arguments": c["arguments"],
+                  # an endpoint validates this JSON and refuses the whole turn
+                  # when a model emits a truncated argument string
+                  "arguments": valid_json(c["arguments"]),
               },
           }
           for c in self.calls.values()
