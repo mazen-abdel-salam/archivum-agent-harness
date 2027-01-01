@@ -349,7 +349,29 @@ def visible(text: str) -> str:
   Returns:
     The trimmed response text with inline `<think>` blocks removed.
   """
-  return re.sub(r"<think>.*?(</think>|$)", "", text or "", flags=re.S).strip()
+  text = re.sub(r"<think>.*?(</think>|$)", "", text or "", flags=re.S)
+  # open-weight models leak their scratchpad as <thought> blocks, sometimes
+  # nested and unterminated
+  text = re.sub(r"<thought>.*?(</thought>|$)", "", text, flags=re.S)
+  return text.replace("<thought>", "").replace("</thought>", "").strip()
+
+
+def repeating(text: str, window: int = 400, limit: int = 6) -> bool:
+  """Checks whether `text` is one passage repeated over and over.
+
+  Args:
+    text: Assistant response content string.
+    window: Characters of the opening passage to look for.
+    limit: How many times that passage may appear before the text counts as
+      degenerate.
+
+  Returns:
+    `True` when the same opening passage repeats `limit` times or more.
+  """
+  if len(text) < window * limit:
+    return False
+  head = text[:window].strip()
+  return bool(head) and text.count(head) >= limit
 
 
 def extra_fields(part: Any, known: set[str]) -> dict[str, Any]:
@@ -918,7 +940,7 @@ class Agent:
       The final text this role produced.
     """
     # head: the text of an answer cut off at the output limit
-    nudges, head = 0, ""
+    nudges, head, repeats = 0, "", 0
     while True:
       left = self.left()
       if left is not None and left < self.finish_margin:
@@ -951,6 +973,19 @@ class Agent:
         # message with null content and no tool calls.
         self.messages.append(reply.message())
       text = visible(head + reply.text)
+      if repeating(text) and repeats < 2:
+        repeats += 1
+        await session.log("the model is repeating itself; asking it to stop")
+        self.messages.append({
+            "role": "user",
+            "content": (
+                "Your reply repeated the same passage instead of doing the"
+                " work. Stop repeating: call a tool to read the files and"
+                " write the deliverable, or answer with a short summary of what"
+                " you delivered."
+            ),
+        })
+        continue
       if text and self.keep_final:
         self.session.final_message = text
       if not reply.calls:
