@@ -57,3 +57,31 @@ nine of them evaluated per scenario across ten scenarios; that is not something 
 Next change, from that evidence: an **executable** gate — the worker must write `constraints.py` with one
 assertion per hard limit, the harness runs it, and a failing assertion blocks the submission and goes back as
 the next instruction. Its cost is a tool call, not +52% of the tokens.
+
+## Run 12 — the executable constraint gate (`roof-deck-design`, run 53154103004)
+
+Harness `6f47ffb`: the worker is told to write `constraints.py` with one assertion per hard limit, and the
+harness runs it after the first pass; a failing check goes back as the next instruction.
+
+Score **0.0143**, status `ok`, 748 s, 1,790,709 input / 814,405 cached / 12,027 output.
+`O_raw` **0.0000**, `mean_h` **0.000**, `prec` 0.9, `items` 6.
+
+What the log shows: `constraint gate: missing` (the worker did not write the file), then after the repair
+round `constraint gate after repair: passed=False`. The verifier then returned **PASS**, and the model's final
+message claimed the design was "verified against these requirements using `constraints.py`" — **no such file
+existed**. The model asserted a check it never ran.
+
+Cost of the extra instruction: the worker's output fell from 20,445 tokens to 12,027 and the design got worse
+in every graded dimension (`O_raw` 0.79 -> 0.00). Asking for the gate took the budget away from the design.
+
+Three measured configurations of the same task and model:
+
+| configuration | score | O_raw | mean_h | prec | input tokens | wall |
+|---|---|---|---|---|---|---|
+| baseline | **0.0810** | 0.7931 | 0.127 | 1.000 | 2,370,728 | 588 s |
+| prose gate | 0.0667 | 1.0000 | 0.079 | 0.875 | 3,607,751 | 924 s |
+| executable gate | 0.0143 | 0.0000 | 0.000 | 0.900 | 1,790,709 | 748 s |
+
+Neither gate paid for itself. The harness is back on the baseline configuration (`c80009b`), with one change
+that costs no model call: when the verifier does not clear the work, the final message carries the remaining
+gaps under "Constraint check: not cleared" instead of claiming success.
